@@ -1,0 +1,136 @@
+// SMART TEMPERATURE MONITORING SYSTEM
+// Features: LCD Display, LED Alerts, Buzzer Alarm, Moving Average Filter
+
+#include <LiquidCrystal.h>
+
+// LCD Pins: RS, E, D4, D5, D6, D7
+LiquidCrystal lcd(7, 6, 5, 4, 3, 2);
+
+// Pin Definitions
+const int tempPin = A0;
+const int greenLED = 8;
+const int yellowLED = 9;
+const int redLED = 10;
+const int buzzer = 11;
+
+// Temperature Variables
+float temperature = 0;
+float voltage = 0;
+
+// Calibration Offset
+float offset = 0.5;
+
+// Moving Average Variables
+const int numSamples = 10;
+float samples[numSamples];
+int index = 0;
+float total = 0;
+float averageTemp = 0;
+
+// Thresholds
+float normalTemp = 30.0;
+float warningTemp = 40.0;
+float dangerTemp = 50.0;
+
+// Function Prototypes
+float readTemperature();
+float getAverage(float newValue);
+void displayData(float temp);
+void controlAlerts(float temp);
+void serialLog(float temp);
+
+void setup() {
+  Serial.begin(9600);
+
+  lcd.begin(16, 2);
+  lcd.print("Temp Monitor");
+  delay(2000);
+  lcd.clear();
+
+  pinMode(greenLED, OUTPUT);
+  pinMode(yellowLED, OUTPUT);
+  pinMode(redLED, OUTPUT);
+  pinMode(buzzer, OUTPUT);
+
+  // Initialize samples array
+  for (int i = 0; i < numSamples; i++) {
+    samples[i] = 0;
+  }
+}
+
+void loop() {
+  temperature = readTemperature();
+  averageTemp = getAverage(temperature);
+
+  displayData(averageTemp);
+  controlAlerts(averageTemp);
+  serialLog(averageTemp);
+
+  delay(1000);
+}
+
+// Function to read temperature from LM35
+float readTemperature() {
+  int sensorValue = analogRead(tempPin);
+  voltage = sensorValue * (5.0 / 1023.0);
+  float temp = voltage * 100; // LM35 conversion
+  return temp + offset;
+}
+
+// Moving average filter
+float getAverage(float newValue) {
+  total = total - samples[index];
+  samples[index] = newValue;
+  total = total + newValue;
+  index = (index + 1) % numSamples;
+  return total / numSamples;
+}
+
+// Display on LCD
+void displayData(float temp) {
+  lcd.setCursor(0, 0);
+  lcd.print("Temp: ");
+  lcd.print(temp);
+  lcd.print((char)223);
+  lcd.print("C   ");
+
+  lcd.setCursor(0, 1);
+
+  if (temp < normalTemp) {
+    lcd.print("Status: NORMAL ");
+  } else if (temp < warningTemp) {
+    lcd.print("Status: WARNING");
+  } else {
+    lcd.print("Status: DANGER ");
+  }
+}
+
+// Control LEDs and Buzzer
+void controlAlerts(float temp) {
+  digitalWrite(greenLED, LOW);
+  digitalWrite(yellowLED, LOW);
+  digitalWrite(redLED, LOW);
+  digitalWrite(buzzer, LOW);
+
+  if (temp < normalTemp) {
+    digitalWrite(greenLED, HIGH);
+  } 
+  else if (temp < dangerTemp) {
+    digitalWrite(yellowLED, HIGH);
+  } 
+  else {
+    digitalWrite(redLED, HIGH);
+    digitalWrite(buzzer, HIGH);
+  }
+}
+
+// Serial Monitor Logging
+void serialLog(float temp) {
+  Serial.print("Temperature: ");
+  Serial.print(temp);
+  Serial.println(" °C");
+
+  if (temp >= dangerTemp) {
+    Serial.println("ALERT: HIGH TEMPERATURE!");
+  }
+}
